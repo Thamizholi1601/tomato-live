@@ -29,6 +29,11 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v === 'true'),
 
+  EMBED_WORKER: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+
   OFFER_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(30),
   RIDER_STALE_SECONDS: z.coerce.number().int().positive().default(60),
   DISPATCH_SEARCH_RADIUS_KM: z.coerce.number().positive().default(5),

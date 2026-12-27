@@ -1,16 +1,17 @@
-# Render Blueprint — Tomato Live Deployment
-# Separate Web Service (API), Background Worker (BullMQ), and Static Site (Frontend).
-# Connect managed PostgreSQL (e.g. Neon) and Redis (e.g. Upstash) via environment variables.
+# Render Blueprint — Tomato Live (Free Tier Deployment)
+# Uses Web Service (Free) + Static Site (Free) with EMBED_WORKER=true so BullMQ
+# dispatch, 30s timeouts, and 60s stale-rider cleanup run without a paid worker.
+# To split into a separate worker on paid Starter plans, add a `worker` service
+# running `npm run start:worker --workspace=backend` and set EMBED_WORKER=false.
 
 services:
   - type: web
     name: tomato-live-api
     runtime: node
-    plan: starter
+    plan: free
     rootDir: .
-    buildCommand: npm install && npm run prisma:generate --workspace=backend && npm run build --workspace=backend
-    preDeployCommand: npm run prisma:deploy --workspace=backend
-    startCommand: npm run start --workspace=backend
+    buildCommand: npm install --include=dev && npm run prisma:generate --workspace=backend && npm run build --workspace=backend
+    startCommand: npm run prisma:deploy --workspace=backend && npm run start --workspace=backend
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -26,42 +27,17 @@ services:
       - key: JWT_EXPIRES_IN
         value: 24h
       - key: CORS_ORIGIN
-        sync: false
+        value: "*"
       - key: PAYMENT_WEBHOOK_SECRET
         value: whsec_aiopen_r2_test
       - key: EVAL_MODE
+        value: "true"
+      - key: EMBED_WORKER
         value: "true"
       - key: RATE_LIMIT_MAX_REQUESTS
         value: "5000"
       - key: ENABLE_MOCK_PAYMENT_INITIATE
         value: "true"
-      - key: OFFER_TIMEOUT_SECONDS
-        value: "30"
-      - key: RIDER_STALE_SECONDS
-        value: "60"
-      - key: AVG_RIDER_SPEED_KMH
-        value: "25"
-      - key: AI_API_KEY
-        sync: false
-      - key: AI_BASE_URL
-        value: https://api.openai.com/v1
-      - key: AI_MODEL
-        value: gpt-4o-mini
-
-  - type: worker
-    name: tomato-live-worker
-    runtime: node
-    plan: starter
-    rootDir: .
-    buildCommand: npm install && npm run prisma:generate --workspace=backend && npm run build --workspace=backend
-    startCommand: npm run start:worker --workspace=backend
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: DATABASE_URL
-        sync: false
-      - key: REDIS_URL
-        sync: false
       - key: OFFER_TIMEOUT_SECONDS
         value: "30"
       - key: RIDER_STALE_SECONDS
@@ -76,12 +52,18 @@ services:
         value: "10"
       - key: AVG_RIDER_SPEED_KMH
         value: "25"
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_BASE_URL
+        value: https://api.openai.com/v1
+      - key: AI_MODEL
+        value: gpt-4o-mini
 
   - type: web
     name: tomato-live-frontend
     runtime: static
     rootDir: frontend
-    buildCommand: npm install && npm run build
+    buildCommand: npm install --include=dev && npm run build
     staticPublishPath: dist
     routes:
       - type: rewrite
