@@ -1,0 +1,16 @@
+{
+  "name": "@tomato-live/simulator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Load and concurrency simulator for Tomato Live",
+  "scripts": {
+    "simulate": "tsx src/simulate.ts",
+    "stress": "tsx src/simulate.ts --riders=100 --orders=300 --duration=120",
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}

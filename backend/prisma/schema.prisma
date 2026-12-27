@@ -1,0 +1,240 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  RESTAURANT
+  RIDER
+  ADMIN
+}
+
+enum RiderAvailability {
+  ONLINE
+  OFFLINE
+  BUSY
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum DispatchOfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole
+  createdAt    DateTime @default(now())
+
+  restaurant         Restaurant?
+  rider              Rider?
+  customerOrders     Order[]             @relation("CustomerOrders")
+  idempotencyRecords IdempotencyRecord[]
+
+  @@index([role])
+}
+
+model Restaurant {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  name      String
+  latitude  Float
+  longitude Float
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders    Order[]
+  menuItems MenuItem[]
+
+  @@index([isActive])
+}
+
+model MenuItem {
+  id           String   @id @default(uuid())
+  restaurantId String
+  name         String
+  description  String?
+  price        Decimal  @db.Decimal(10, 2)
+  isAvailable  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId, isAvailable])
+}
+
+model Rider {
+  id                 String            @id @default(uuid())
+  userId             String            @unique
+  latitude           Float             @default(0)
+  longitude          Float             @default(0)
+  capacity           Int               @default(2)
+  activeOrderCount   Int               @default(0)
+  availabilityStatus RiderAvailability @default(OFFLINE)
+  lastLocationAt     DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedOrders Order[]         @relation("AssignedRiderOrders")
+  locations      RiderLocation[]
+  dispatchOffers DispatchOffer[]
+
+  @@index([availabilityStatus, lastLocationAt])
+  @@index([availabilityStatus, activeOrderCount, capacity])
+}
+
+model Order {
+  id                String        @id @default(uuid())
+  customerId        String
+  restaurantId      String
+  assignedRiderId   String?
+  status            OrderStatus   @default(PENDING_PAYMENT)
+  total             Decimal       @db.Decimal(10, 2)
+  paymentStatus     PaymentStatus @default(PENDING)
+  deliveryLatitude  Float?
+  deliveryLongitude Float?
+  deliveryAddress   String?
+  readyAt           DateTime?
+  acceptedAt        DateTime?
+  pickedUpAt        DateTime?
+  deliveredAt       DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  customer       User                 @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
+  restaurant     Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  assignedRider  Rider?               @relation("AssignedRiderOrders", fields: [assignedRiderId], references: [id], onDelete: SetNull)
+  items          OrderItem[]
+  dispatchOffers DispatchOffer[]
+  payments       Payment[]
+  statusHistory  OrderStatusHistory[]
+
+  @@index([customerId, createdAt])
+  @@index([restaurantId, status])
+  @@index([assignedRiderId, status])
+  @@index([status, assignedRiderId])
+}
+
+model OrderItem {
+  id        String  @id @default(uuid())
+  orderId   String
+  itemName  String
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model RiderLocation {
+  id         String   @id @default(uuid())
+  riderId    String
+  latitude   Float
+  longitude  Float
+  recordedAt DateTime @default(now())
+
+  rider Rider @relation(fields: [riderId], references: [id], onDelete: Cascade)
+
+  @@index([riderId, recordedAt(sort: Desc)])
+  @@index([recordedAt])
+}
+
+model DispatchOffer {
+  id          String              @id @default(uuid())
+  orderId     String
+  riderId     String
+  status      DispatchOfferStatus @default(PENDING)
+  distanceKm  Float?
+  expiresAt   DateTime
+  respondedAt DateTime?
+  createdAt   DateTime            @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rider Rider @relation(fields: [riderId], references: [id], onDelete: Cascade)
+
+  @@index([riderId, status, expiresAt])
+  @@index([orderId, status])
+  @@index([status, expiresAt])
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  orderId         String
+  amount          Decimal       @db.Decimal(10, 2)
+  status          PaymentStatus
+  providerEventId String        @unique
+  createdAt       DateTime      @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model OrderStatusHistory {
+  id             String       @id @default(uuid())
+  orderId        String
+  previousStatus OrderStatus?
+  newStatus      OrderStatus
+  changedBy      String?
+  reason         String?
+  changedAt      DateTime     @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, changedAt])
+}
+
+model IdempotencyRecord {
+  id          String   @id @default(uuid())
+  key         String
+  customerId  String
+  requestHash String
+  response    Json
+  statusCode  Int      @default(201)
+  createdAt   DateTime @default(now())
+
+  customer User @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([key, customerId])
+  @@index([createdAt])
+}
+
+model WebhookEvent {
+  id              String   @id @default(uuid())
+  providerEventId String   @unique
+  eventType       String
+  processedAt     DateTime @default(now())
+
+  @@index([processedAt])
+}

@@ -1,0 +1,92 @@
+# Render Blueprint — Tomato Live Deployment
+# Separate Web Service (API), Background Worker (BullMQ), and Static Site (Frontend).
+# Connect managed PostgreSQL (e.g. Neon) and Redis (e.g. Upstash) via environment variables.
+
+services:
+  - type: web
+    name: tomato-live-api
+    runtime: node
+    plan: starter
+    rootDir: .
+    buildCommand: npm install && npm run prisma:generate --workspace=backend && npm run build --workspace=backend
+    preDeployCommand: npm run prisma:deploy --workspace=backend
+    startCommand: npm run start --workspace=backend
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 24h
+      - key: CORS_ORIGIN
+        sync: false
+      - key: PAYMENT_WEBHOOK_SECRET
+        value: whsec_aiopen_r2_test
+      - key: EVAL_MODE
+        value: "true"
+      - key: RATE_LIMIT_MAX_REQUESTS
+        value: "5000"
+      - key: ENABLE_MOCK_PAYMENT_INITIATE
+        value: "true"
+      - key: OFFER_TIMEOUT_SECONDS
+        value: "30"
+      - key: RIDER_STALE_SECONDS
+        value: "60"
+      - key: AVG_RIDER_SPEED_KMH
+        value: "25"
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_BASE_URL
+        value: https://api.openai.com/v1
+      - key: AI_MODEL
+        value: gpt-4o-mini
+
+  - type: worker
+    name: tomato-live-worker
+    runtime: node
+    plan: starter
+    rootDir: .
+    buildCommand: npm install && npm run prisma:generate --workspace=backend && npm run build --workspace=backend
+    startCommand: npm run start:worker --workspace=backend
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: OFFER_TIMEOUT_SECONDS
+        value: "30"
+      - key: RIDER_STALE_SECONDS
+        value: "60"
+      - key: DISPATCH_SEARCH_RADIUS_KM
+        value: "5"
+      - key: DISPATCH_MAX_RADIUS_KM
+        value: "25"
+      - key: DISPATCH_MAX_ATTEMPTS
+        value: "12"
+      - key: DISPATCH_CONCURRENCY
+        value: "10"
+      - key: AVG_RIDER_SPEED_KMH
+        value: "25"
+
+  - type: web
+    name: tomato-live-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false
