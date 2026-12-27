@@ -64,6 +64,19 @@ export function createApp() {
   });
   app.use(apiLimiter);
 
+  // Root info route so browsers opening the API base URL get helpful links instead of 404
+  app.get('/', (_req: Request, res: Response) => {
+    res.status(200).json({
+      service: 'Tomato Live — Order Dispatch and Live Tracking API',
+      status: 'running',
+      docs: '/docs',
+      openapi: '/docs.json',
+      health: '/health',
+      frontend: 'https://tomato-live-frontend-y9uc.onrender.com',
+      eval_mode: env.EVAL_MODE,
+    });
+  });
+
   // Health endpoints (PostgreSQL + Redis checks)
   const healthHandler = async (_req: Request, res: Response) => {
     const [dbOk, redisOk] = await Promise.all([checkDatabaseHealth(), checkRedisHealth()]);
